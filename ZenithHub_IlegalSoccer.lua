@@ -695,7 +695,7 @@ local function addSection(parent, text)
 	}, box)
 
 	create("UIListLayout", {
-		Padding = UDim.new(0, 4),
+		Padding = UDim.new(0, 4.5),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, box)
 
@@ -703,7 +703,7 @@ local function addSection(parent, text)
 	local legendHolder = create("Frame", {
 		Name = text .. "_Legend",
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromOffset(10, 0),
+		Position = UDim2.fromOffset(7, 0),
 		Size = UDim2.fromOffset(0, 16),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
@@ -1264,7 +1264,7 @@ local function endGroup()
 end
 
 ---Create a smooth auto-sizing scrolling column inside a tab page.
-local function createColumn(parent, position)
+local function createColumn(parent, position, padLeft, padRight)
 	local column = create("ScrollingFrame", {
 		Size = UDim2.new(0.5, -3, 1, 0),
 		Position = position,
@@ -1286,8 +1286,8 @@ local function createColumn(parent, position)
 	create("UIPadding", {
 		PaddingTop = UDim.new(0, 9),
 		PaddingBottom = UDim.new(0, 6),
-		PaddingLeft = UDim.new(0, 1),
-		PaddingRight = UDim.new(0, 4),
+		PaddingLeft = UDim.new(0, padLeft or 1),
+		PaddingRight = UDim.new(0, padRight or 4),
 	}, column)
 
 	return column
@@ -1335,6 +1335,26 @@ local function makeDraggable(handle, target, ignoreObject)
 			startPosition.Y.Scale,
 			startPosition.Y.Offset + delta.Y
 		)
+
+		-- Keep the dragged object fully inside the viewport so it can't be lost off-screen.
+		local camera = workspaceService.CurrentCamera
+		local vp = camera and camera.ViewportSize or Vector2.new(1280, 720)
+		local size = target.AbsoluteSize
+		local anchor = target.AnchorPoint
+		local pos = target.Position
+		local minX = anchor.X * size.X - pos.X.Scale * vp.X
+		local maxX = vp.X - (1 - anchor.X) * size.X - pos.X.Scale * vp.X
+		local minY = anchor.Y * size.Y - pos.Y.Scale * vp.Y
+		local maxY = vp.Y - (1 - anchor.Y) * size.Y - pos.Y.Scale * vp.Y
+		local clampedX = pos.X.Offset
+		local clampedY = pos.Y.Offset
+		if minX <= maxX then
+			clampedX = math.clamp(pos.X.Offset, minX, maxX)
+		end
+		if minY <= maxY then
+			clampedY = math.clamp(pos.Y.Offset, minY, maxY)
+		end
+		target.Position = UDim2.new(pos.X.Scale, clampedX, pos.Y.Scale, clampedY)
 	end)
 
 	connectInput(userInputService.InputEnded, function(input)
@@ -1692,7 +1712,7 @@ local function initializeScript()
 	local content = create("Frame", {
 		Name = "TabContent",
 		Position = UDim2.fromOffset(6, 29),
-		Size = UDim2.new(1, -12, 1, -35),
+		Size = UDim2.new(1, -12, 1, -29),
 		BackgroundTransparency = 1,
 		ZIndex = 2,
 	}, innerFrame)
@@ -1772,8 +1792,15 @@ local function initializeScript()
 		end
 		local scale = ZenithHub.responsiveScale > 0 and ZenithHub.responsiveScale or 1
 		local delta = (input.Position - resizeStart) / scale
-		windowWidth = math.clamp(startWidth + delta.X, MIN_WIDTH, MAX_WIDTH)
-		windowHeight = math.clamp(startHeight + delta.Y, MIN_HEIGHT, MAX_HEIGHT)
+
+		-- Clamp the resized window so it always stays fully inside the viewport.
+		local camera = workspaceService.CurrentCamera
+		local vp = camera and camera.ViewportSize or Vector2.new(1280, 720)
+		local maxWidth = math.max(MIN_WIDTH, math.min(MAX_WIDTH, vp.X / scale))
+		local maxHeight = math.max(MIN_HEIGHT, math.min(MAX_HEIGHT, vp.Y / scale))
+
+		windowWidth = math.clamp(startWidth + delta.X, MIN_WIDTH, maxWidth)
+		windowHeight = math.clamp(startHeight + delta.Y, MIN_HEIGHT, maxHeight)
 		window.Size = UDim2.fromOffset(windowWidth, windowHeight)
 	end)
 
@@ -1886,8 +1913,8 @@ local function initializeScript()
 	end
 
 	-- Main Tab (exact match to mockup: Shooting | Legit Mode & Defense).
-	local mainLeft = createColumn(ZenithHub.pages.Main, UDim2.fromOffset(0, 0))
-	local mainRight = createColumn(ZenithHub.pages.Main, UDim2.new(0.5, 3, 0, 0))
+local mainLeft = createColumn(ZenithHub.pages.Main, UDim2.fromOffset(0, 0), 2, 2)
+local mainRight = createColumn(ZenithHub.pages.Main, UDim2.new(0.5, 3, 0, 0), 0, 4.5)
 
 	addSection(mainLeft, "Shooting")
 	addToggle(mainLeft, "Template1", "J", true)
@@ -1922,8 +1949,8 @@ local function initializeScript()
 	addToggle(mainRight, "Template26", "L", true)
 
 	-- Visuals Tab (populated with Template controls in matching sections).
-	local visualsLeft = createColumn(ZenithHub.pages.Visuals, UDim2.fromOffset(0, 0))
-	local visualsRight = createColumn(ZenithHub.pages.Visuals, UDim2.new(0.5, 3, 0, 0))
+local visualsLeft = createColumn(ZenithHub.pages.Visuals, UDim2.fromOffset(0, 0), 2, 2)
+local visualsRight = createColumn(ZenithHub.pages.Visuals, UDim2.new(0.5, 3, 0, 0), 0, 4.5)
 
 	addSection(visualsLeft, "Player Visuals")
 	addToggle(visualsLeft, "Template27", "O", true)
@@ -1952,8 +1979,8 @@ local function initializeScript()
 	addSlider(visualsRight, "Template44", 0, 10, 4, 1)
 
 	-- Config Tab (Settings persistence + Interface + Show Keybinds Overlay).
-	local configLeft = createColumn(ZenithHub.pages.Config, UDim2.fromOffset(0, 0))
-	local configRight = createColumn(ZenithHub.pages.Config, UDim2.new(0.5, 3, 0, 0))
+local configLeft = createColumn(ZenithHub.pages.Config, UDim2.fromOffset(0, 0), 2, 2)
+local configRight = createColumn(ZenithHub.pages.Config, UDim2.new(0.5, 3, 0, 0), 0, 4.5)
 
 	local statusLabel = create("TextLabel", {
 		Size = UDim2.new(1, -8, 0, 16),
