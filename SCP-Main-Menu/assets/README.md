@@ -2,7 +2,7 @@
 
 All active menu assets use transparent backgrounds.
 
-- `zenith-hub-logo.png` — transparent silver/charcoal Zenith Hub star-and-orbit logo with bold display lettering.
+- `zenith-hub-logo.png` — transparent silver/charcoal Zenith Hub identity with the source-accurate open/incomplete star geometry, metallic orbit and bold display lettering.
 - `zenith-chess-icon.png` — transparent pawn icon used by the separate Zenith Chess window.
 - `zenith-wordle-icon.png` — archived transparent beveled W; the Vocabulary header no longer renders it.
 - `zenith-saved-icon.png` — transparent silver bookmark used beside the saved/used-word count, replacing the unsupported text glyph.
