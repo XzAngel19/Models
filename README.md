@@ -18,4 +18,14 @@ Compact automatic helper for exactly two supported word games, with fully isolat
 assert(loadstring(game:HttpGet("https://raw.githubusercontent.com/XzAngel19/Models/arena/cbc36148-models/ZenithVocabulary.txt", true)))()
 ```
 
-`ZenithHub.txt` remains as a compatibility dispatcher: it loads Chess in the three supported chess Place IDs, Vocabulary only in Word Battle or Last Letter, and reports unsupported Place IDs instead of installing the wrong adapter.
+## Zenith Hub GUI Template
+
+A separate, gameplay-neutral executor UI modeled after the supplied dark soccer-menu mockup. It includes exact Main/Visuals/Config navigation, dual scrolling columns, searchable placeholder controls, assignable keybinds, a working Keybinds overlay, persistence, dragging, minimize/unload behavior, and embedded transparent Zenith sticker artwork.
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/XzAngel19/Models/arena/cbc36148-models/Zenith-Hub-Template/ZenithHubTemplate.lua", true))()
+```
+
+See [`Zenith-Hub-Template/README.md`](Zenith-Hub-Template/README.md) for controls, Studio setup, assets, and API details.
+
+`ZenithHub.txt` remains as a compatibility dispatcher: it loads Chess in the three supported chess Place IDs, Vocabulary only in Word Battle or Last Letter, and reports unsupported Place IDs instead of installing the wrong adapter. The GUI template is intentionally standalone and does not change dispatcher behavior.
