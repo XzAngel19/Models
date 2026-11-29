@@ -779,7 +779,7 @@ local function addToggle(parent, text, keybind, default, onChanged)
 
 	local label = create("TextLabel", {
 		Size = UDim2.new(1, -68, 1, 0),
-		Position = UDim2.fromOffset(18, 0),
+		Position = UDim2.fromOffset(16, 0),
 		BackgroundTransparency = 1,
 		Text = text,
 		TextColor3 = default and TEXT_COLOR or OFF_TEXT_COLOR,
@@ -951,7 +951,7 @@ local function addSlider(parent, text, minValue, maxValue, default, decimals)
 
 	create("TextLabel", {
 		Size = UDim2.new(1, -64, 0, 18),
-		Position = UDim2.fromOffset(12, 6),
+		Position = UDim2.fromOffset(0, 6),
 		BackgroundTransparency = 1,
 		RichText = true,
 		Text = formatSliderTitle(text),
@@ -977,7 +977,7 @@ local function addSlider(parent, text, minValue, maxValue, default, decimals)
 
 	local bar = create("Frame", {
 		Size = UDim2.new(1, -4, 0, 12),
-		Position = UDim2.fromOffset(2, 24),
+		Position = UDim2.fromOffset(2, 28),
 		BackgroundColor3 = SLIDER_TRACK_COLOR,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -1002,7 +1002,7 @@ local function addSlider(parent, text, minValue, maxValue, default, decimals)
 
 	local hitbox = create("Frame", {
 		Size = UDim2.new(1, 0, 0, 30),
-		Position = UDim2.fromOffset(0, 6),
+		Position = UDim2.fromOffset(0, 10),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 	}, holder)
@@ -1079,7 +1079,7 @@ local function addCycle(parent, text, options, onChanged)
 
 	create("TextLabel", {
 		Size = UDim2.new(1, -16, 0, 18),
-		Position = UDim2.fromOffset(16, 6),
+		Position = UDim2.fromOffset(0, 6),
 		BackgroundTransparency = 1,
 		Text = text,
 		TextColor3 = TEXT_COLOR,
@@ -1092,7 +1092,7 @@ local function addCycle(parent, text, options, onChanged)
 
 	local button = create("TextButton", {
 		Size = UDim2.new(1, 0, 0, 24),
-		Position = UDim2.fromOffset(0, 25),
+		Position = UDim2.fromOffset(0, 32),
 		BackgroundColor3 = ELEMENT_BG_COLOR,
 		BorderSizePixel = 0,
 		Text = options[1],
