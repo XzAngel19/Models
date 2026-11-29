@@ -876,22 +876,27 @@ local function createImageArt(parent, name, position, size, image, fallbackText,
 	return holder, imageLabel, fallback
 end
 
--- External branding occupies the same left-side positions as the reference.
-local upperSticker = createImageArt(
+-- External branding uses the mockup's measured pixel bounds. The clean source
+-- is stretched only slightly to occupy the same 290 x 260 emblem silhouette.
+local upperSticker, upperStickerImage = createImageArt(
 	stage,
 	"UpperEmblemSticker",
-	UDim2.fromOffset(76, 57),
-	UDim2.fromOffset(305, 238),
+	UDim2.fromOffset(88, 47),
+	UDim2.fromOffset(290, 260),
 	resolvedAssets.Emblem,
 	"✦",
 	0,
 	2
 )
+upperStickerImage.ScaleType = Enum.ScaleType.Stretch
+
+-- The extracted lower sticker already has the exact 291 x 234 reference crop,
+-- so it is rendered at native size instead of being enlarged.
 local lowerSticker = createImageArt(
 	stage,
 	"LowerZenithSticker",
-	UDim2.fromOffset(61, 683),
-	UDim2.fromOffset(318, 245),
+	UDim2.fromOffset(72, 690),
+	UDim2.fromOffset(291, 234),
 	resolvedAssets.Wordmark,
 	"ZENITH HUB",
 	0,
@@ -978,8 +983,8 @@ titleLabel.ZIndex = 24
 
 local searchBox = create("TextBox", {
 	Name = "Search",
-	Position = UDim2.fromOffset(455, 3),
-	Size = UDim2.fromOffset(149, 29),
+	Position = UDim2.fromOffset(455, 1),
+	Size = UDim2.fromOffset(150, 33),
 	BackgroundColor3 = Palette.Field,
 	BackgroundTransparency = 0.08,
 	BorderSizePixel = 0,
@@ -987,7 +992,7 @@ local searchBox = create("TextBox", {
 	PlaceholderColor3 = Palette.TextDark,
 	Text = "",
 	TextColor3 = Palette.Text,
-	TextSize = 19,
+	TextSize = 20,
 	Font = Font.Regular,
 	ClearTextOnFocus = false,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -1038,8 +1043,8 @@ local closeButton = titleButton("×", 634, Palette.Danger)
 -- Tabs and content match the reference's narrow three-way strip.
 local tabBar = create("Frame", {
 	Name = "Tabs",
-	Position = UDim2.fromOffset(15, 40),
-	Size = UDim2.fromOffset(631, 37),
+	Position = UDim2.fromOffset(15, 39),
+	Size = UDim2.fromOffset(631, 38),
 	BackgroundColor3 = Palette.WindowDeep,
 	BackgroundTransparency = 0.16,
 	BorderSizePixel = 0,
@@ -1060,34 +1065,44 @@ local content = create("Frame", {
 Hub.content = content
 
 -- Subtle emblem and title artwork sit behind every tab like the mockup watermark.
-local watermarkEmblem = createImageArt(
+-- The section fills remain translucent so both marks stay visible through controls.
+local watermarkEmblem, watermarkEmblemImage = createImageArt(
 	content,
 	"EmblemWatermark",
-	UDim2.fromOffset(86, 124),
-	UDim2.fromOffset(470, 404),
+	UDim2.fromOffset(120, 92),
+	UDim2.fromOffset(480, 438),
 	resolvedAssets.Emblem,
 	"✦",
-	0.86,
+	0.89,
 	12
 )
-local watermarkWordmark = createImageArt(
+watermarkEmblemImage.ScaleType = Enum.ScaleType.Stretch
+
+-- Crop only the ZENITH HUB title from the combined lower sticker. This reproduces
+-- the broad wordmark across the lower panel instead of shrinking the whole logo.
+local watermarkWordmark, watermarkWordmarkImage = createImageArt(
 	content,
 	"WordmarkWatermark",
-	UDim2.fromOffset(79, 565),
-	UDim2.fromOffset(480, 150),
+	UDim2.fromOffset(132, 545),
+	UDim2.fromOffset(466, 84),
 	resolvedAssets.Wordmark,
 	"ZENITH HUB",
-	0.91,
+	0.88,
 	12
 )
+watermarkWordmarkImage.ScaleType = Enum.ScaleType.Stretch
+watermarkWordmarkImage.ImageRectOffset = Vector2.new(0, 166)
+watermarkWordmarkImage.ImageRectSize = Vector2.new(291, 58)
 Hub.watermarks = { watermarkEmblem, watermarkWordmark }
 
 local function updateScale()
 	local camera = Services.Workspace.CurrentCamera
 	local viewport = camera and camera.ViewportSize or Vector2.new(Config.ReferenceWidth, Config.ReferenceHeight)
-	local base = math.min(viewport.X / Config.ReferenceWidth, viewport.Y / Config.ReferenceHeight)
+	-- Keep the measured 1097 x 960 design at true 1:1 pixels on larger
+	-- viewports; only shrink automatically when the viewport cannot contain it.
+	local base = math.min(1, viewport.X / Config.ReferenceWidth, viewport.Y / Config.ReferenceHeight)
 	local userScale = (tonumber(Hub.values["UI Scale"]) or 100) / 100
-	stageScale.Scale = math.clamp(base * userScale, 0.34, 1.35)
+	stageScale.Scale = math.clamp(base * userScale, 0.34, 1.25)
 end
 Hub.UpdateScale = updateScale
 
@@ -1237,7 +1252,7 @@ local function createKeyButton(parent, valueName, position, size, isControlHint)
 		BorderSizePixel = 0,
 		Text = "[ None ]",
 		TextColor3 = Palette.TextDim,
-		TextSize = 17,
+		TextSize = 18,
 		Font = Font.Regular,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		AutoButtonColor = false,
@@ -1262,7 +1277,7 @@ local function createKeyButton(parent, valueName, position, size, isControlHint)
 end
 
 -- Column and section builders.
-local function createColumn(page, x, width)
+local function createColumn(page, x, width, sectionWidth)
 	local scrolling = create("ScrollingFrame", {
 		Position = UDim2.fromOffset(x, 0),
 		Size = UDim2.fromOffset(width, 742),
@@ -1281,12 +1296,15 @@ local function createColumn(page, x, width)
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, scrolling)
 	create("UIPadding", {
-		PaddingTop = UDim.new(0, 10),
+		PaddingTop = UDim.new(0, 8),
 		PaddingBottom = UDim.new(0, 8),
-		PaddingLeft = UDim.new(0, 2),
-		PaddingRight = UDim.new(0, 5),
 	}, scrolling)
-	local column = { frame = scrolling, layout = layout, nextOrder = 0 }
+	local column = {
+		frame = scrolling,
+		layout = layout,
+		nextOrder = 0,
+		sectionWidth = sectionWidth or width,
+	}
 	local function resizeCanvas()
 		scrolling.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 20)
 	end
@@ -1299,9 +1317,9 @@ local function createSection(column, title)
 	column.nextOrder = column.nextOrder + 1
 	local frame = create("Frame", {
 		Name = title,
-		Size = UDim2.new(1, -3, 0, 42),
+		Size = UDim2.fromOffset(column.sectionWidth, 42),
 		BackgroundColor3 = Palette.Panel,
-		BackgroundTransparency = 0.36,
+		BackgroundTransparency = 0.78,
 		BorderSizePixel = 0,
 		ClipsDescendants = false,
 		LayoutOrder = column.nextOrder,
@@ -1323,15 +1341,15 @@ local function createSection(column, title)
 		BackgroundTransparency = 1,
 		Text = title,
 		TextColor3 = Palette.TextDim,
-		TextSize = 18,
+		TextSize = 19,
 		Font = Font.Regular,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 25,
 	}, titleBack)
 
 	local holder = create("Frame", {
-		Position = UDim2.fromOffset(7, 17),
-		Size = UDim2.new(1, -14, 0, 0),
+		Position = UDim2.fromOffset(7, 15),
+		Size = UDim2.new(1, -12, 0, 0),
 		BackgroundTransparency = 1,
 		ZIndex = 22,
 	}, frame)
@@ -1352,8 +1370,8 @@ local function createSection(column, title)
 
 	local function resizeSection()
 		local height = layout.AbsoluteContentSize.Y
-		holder.Size = UDim2.new(1, -14, 0, height)
-		frame.Size = UDim2.new(1, -3, 0, height + 27)
+		holder.Size = UDim2.new(1, -12, 0, height)
+		frame.Size = UDim2.fromOffset(column.sectionWidth, height + 24)
 	end
 	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resizeSection)
 	resizeSection()
@@ -1393,7 +1411,7 @@ local function rowHover(button, row)
 end
 
 local function addToggle(section, name, default, defaultKey, callback)
-	local row = createRow(section, name, 40)
+	local row = createRow(section, name, 42)
 	local box = create("Frame", {
 		Position = UDim2.fromOffset(2, 10),
 		Size = UDim2.fromOffset(18, 18),
@@ -1420,8 +1438,8 @@ local function addToggle(section, name, default, defaultKey, callback)
 		Size = UDim2.new(1, hasKey and -100 or -34, 1, 0),
 		BackgroundTransparency = 1,
 		Text = name,
-		TextColor3 = Palette.Text,
-		TextSize = 22,
+		TextColor3 = Palette.White,
+		TextSize = 23,
 		Font = Font.Regular,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1446,7 +1464,9 @@ local function addToggle(section, name, default, defaultKey, callback)
 			Color = enabled and Palette.Silver or Palette.Line,
 			Transparency = enabled and 0 or 0.2,
 		})
-		tween(label, Motion.Fast, { TextColor3 = enabled and Palette.Text or Palette.TextDim })
+		-- The mockup keeps every main control label bright white, even while its
+		-- checkbox is off; state is communicated only by the silver fill.
+		tween(label, Motion.Fast, { TextColor3 = Palette.White })
 		if callback then
 			pcall(callback, enabled)
 		end
@@ -1469,17 +1489,18 @@ local function addToggle(section, name, default, defaultKey, callback)
 end
 
 local function addSlider(section, name, minimum, maximum, default, decimals, callback)
-	local row = createRow(section, name, 61)
+	local row = createRow(section, name, 58)
 	local label = create("TextLabel", {
 		Position = UDim2.fromOffset(2, 0),
 		Size = UDim2.new(1, -66, 0, 29),
 		BackgroundTransparency = 1,
 		Text = name,
-		TextColor3 = Palette.Text,
-		TextSize = 22,
+		TextColor3 = Palette.White,
+		TextSize = 23,
 		Font = Font.Regular,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
+		RichText = false,
 		ZIndex = 28,
 	}, row)
 	local valueLabel = create("TextLabel", {
@@ -1488,14 +1509,14 @@ local function addSlider(section, name, minimum, maximum, default, decimals, cal
 		BackgroundTransparency = 1,
 		Text = tostring(default),
 		TextColor3 = Palette.TextDim,
-		TextSize = 18,
+		TextSize = 19,
 		Font = Font.Regular,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 28,
 	}, row)
 	local bar = create("Frame", {
 		Position = UDim2.fromOffset(2, 35),
-		Size = UDim2.new(1, -6, 0, 10),
+		Size = UDim2.new(1, -6, 0, 18),
 		BackgroundColor3 = Palette.Field,
 		BorderSizePixel = 0,
 		ClipsDescendants = false,
@@ -1560,28 +1581,28 @@ local function addSlider(section, name, minimum, maximum, default, decimals, cal
 end
 
 local function addCycle(section, name, options, default, callback)
-	local row = createRow(section, name, 70)
+	local row = createRow(section, name, 76)
 	create("TextLabel", {
 		Position = UDim2.fromOffset(2, 0),
 		Size = UDim2.new(1, -4, 0, 28),
 		BackgroundTransparency = 1,
 		Text = name,
-		TextColor3 = Palette.Text,
-		TextSize = 22,
+		TextColor3 = Palette.White,
+		TextSize = 23,
 		Font = Font.Regular,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 28,
 	}, row)
 	local button = create("TextButton", {
-		Position = UDim2.fromOffset(2, 31),
+		Position = UDim2.fromOffset(2, 39),
 		Size = UDim2.new(1, -6, 0, 34),
 		BackgroundColor3 = Palette.Field,
 		BackgroundTransparency = 0.06,
 		BorderSizePixel = 0,
 		Text = tostring(default or options[1]),
 		TextColor3 = Palette.TextDim,
-		TextSize = 19,
+		TextSize = 20,
 		Font = Font.Regular,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		AutoButtonColor = false,
@@ -1634,8 +1655,8 @@ local function addButton(section, name, callback)
 		BackgroundTransparency = 0.06,
 		BorderSizePixel = 0,
 		Text = name,
-		TextColor3 = Palette.Text,
-		TextSize = 19,
+		TextColor3 = Palette.White,
+		TextSize = 20,
 		Font = Font.Regular,
 		AutoButtonColor = false,
 		ZIndex = 29,
@@ -1670,8 +1691,8 @@ local function addKeybind(section, name, defaultKey)
 		Size = UDim2.new(1, -114, 1, 0),
 		BackgroundTransparency = 1,
 		Text = name,
-		TextColor3 = Palette.Text,
-		TextSize = 21,
+		TextColor3 = Palette.White,
+		TextSize = 22,
 		Font = Font.Regular,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 28,
@@ -1714,7 +1735,7 @@ function Hub:SetTab(name)
 		if button then
 			tween(button, Motion.Fast, {
 				BackgroundTransparency = selected and 0.02 or 1,
-				TextColor3 = selected and Palette.Text or Palette.TextDim,
+				TextColor3 = selected and Palette.White or Palette.TextDim,
 			})
 		end
 	end
@@ -1729,7 +1750,7 @@ for index, name in ipairs(tabNames) do
 	local button = create("TextButton", {
 		Name = name,
 		Position = UDim2.fromOffset(x, 0),
-		Size = UDim2.fromOffset(width, 37),
+		Size = UDim2.fromOffset(width, 38),
 		BackgroundColor3 = Palette.Selected,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -1769,8 +1790,8 @@ for index, name in ipairs(tabNames) do
 end
 
 -- Main page: screenshot-style placeholder controls.
-local mainLeft = createColumn(Hub.pages.Main, 0, 309)
-local mainRight = createColumn(Hub.pages.Main, 316, 315)
+local mainLeft = createColumn(Hub.pages.Main, 0, 310, 310)
+local mainRight = createColumn(Hub.pages.Main, 317, 314, 309)
 local shooting = createSection(mainLeft, "Shooting")
 addToggle(shooting, "Template1", true, "J")
 addToggle(shooting, "Template2", false, "K")
@@ -1804,8 +1825,8 @@ addSlider(defense, "Template25", 0, 100, 60, 0)
 addToggle(defense, "Template26", false, "H")
 
 -- Visuals page: same visual language, intentionally placeholder-only.
-local visualsLeft = createColumn(Hub.pages.Visuals, 0, 309)
-local visualsRight = createColumn(Hub.pages.Visuals, 316, 315)
+local visualsLeft = createColumn(Hub.pages.Visuals, 0, 310, 310)
+local visualsRight = createColumn(Hub.pages.Visuals, 317, 314, 309)
 local playerVisuals = createSection(visualsLeft, "Player Visuals")
 addToggle(playerVisuals, "Template27", false, "P")
 addToggle(playerVisuals, "Template28", true, nil)
@@ -1919,8 +1940,8 @@ function Hub:SettingChanged(name)
 end
 
 -- Config page contains real menu behavior rather than gameplay actions.
-local configLeft = createColumn(Hub.pages.Config, 0, 309)
-local configRight = createColumn(Hub.pages.Config, 316, 315)
+local configLeft = createColumn(Hub.pages.Config, 0, 310, 310)
+local configRight = createColumn(Hub.pages.Config, 317, 314, 309)
 local configuration = createSection(configLeft, "Configuration")
 addButton(configuration, "Save Settings", function()
 	saveSettings(true)
@@ -1956,9 +1977,9 @@ end)
 local keybindOverlay = create("Frame", {
 	Name = "KeybindsOverlay",
 	Position = UDim2.fromOffset(31, 326),
-	Size = UDim2.fromOffset(273, 363),
-	BackgroundColor3 = Color3.fromRGB(29, 30, 32),
-	BackgroundTransparency = 0.03,
+	Size = UDim2.fromOffset(274, 363),
+	BackgroundColor3 = Color3.fromRGB(46, 46, 49),
+	BackgroundTransparency = 0.28,
 	BorderSizePixel = 0,
 	ClipsDescendants = true,
 	ZIndex = 40,
@@ -1984,7 +2005,7 @@ create("TextLabel", {
 	BackgroundTransparency = 1,
 	Text = "Keybinds",
 	TextColor3 = Palette.TextDim,
-	TextSize = 19,
+	TextSize = 20,
 	Font = Font.Regular,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	ZIndex = 45,
@@ -1992,28 +2013,31 @@ create("TextLabel", {
 Hub.overlayFrame = keybindOverlay
 makeDraggable(overlayHeader, keybindOverlay)
 
-local overlayTargets = {
-	"Template1",
-	"Template2",
-	"Template8",
-	"Template10",
-	"Template16",
-	"Template17",
-	"Template19",
-	"Template21",
-	"Template24",
-	"Template26",
-	"Template27",
+-- Display labels remain Template1 through Template11 exactly like the mockup,
+-- while each row still points at a real toggle and its assignable keybind.
+local overlayEntries = {
+	{ displayName = "Template1", targetName = "Template1" },
+	{ displayName = "Template2", targetName = "Template2" },
+	{ displayName = "Template3", targetName = "Template8" },
+	{ displayName = "Template4", targetName = "Template10" },
+	{ displayName = "Template5", targetName = "Template16" },
+	{ displayName = "Template6", targetName = "Template17" },
+	{ displayName = "Template7", targetName = "Template19" },
+	{ displayName = "Template8", targetName = "Template21" },
+	{ displayName = "Template9", targetName = "Template24" },
+	{ displayName = "Template10", targetName = "Template26" },
+	{ displayName = "Template11", targetName = "Template27" },
 }
-for index, targetName in ipairs(overlayTargets) do
+for index, entry in ipairs(overlayEntries) do
+	local targetName = entry.targetName
 	local row = create("Frame", {
-		Position = UDim2.fromOffset(0, 42 + (index - 1) * 28),
+		Position = UDim2.fromOffset(0, 38 + (index - 1) * 28),
 		Size = UDim2.new(1, 0, 0, 28),
 		BackgroundTransparency = 1,
 		ZIndex = 44,
 	}, keybindOverlay)
 	local dot = create("Frame", {
-		Position = UDim2.fromOffset(16, 10),
+		Position = UDim2.fromOffset(16, 9),
 		Size = UDim2.fromOffset(9, 9),
 		BackgroundColor3 = Palette.TextDark,
 		BorderSizePixel = 0,
@@ -2024,15 +2048,15 @@ for index, targetName in ipairs(overlayTargets) do
 		Position = UDim2.fromOffset(36, 0),
 		Size = UDim2.fromOffset(151, 28),
 		BackgroundTransparency = 1,
-		Text = targetName,
+		Text = entry.displayName,
 		TextColor3 = Palette.TextDim,
-		TextSize = 20,
+		TextSize = 21,
 		Font = Font.Regular,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 45,
 	}, row)
 	local valueName = targetName .. " Keybind"
-	createKeyButton(row, valueName, UDim2.fromOffset(193, 0), UDim2.fromOffset(67, 28), false)
+	createKeyButton(row, valueName, UDim2.fromOffset(191, 0), UDim2.fromOffset(68, 28), false)
 	Hub.overlayRows[targetName] = { dot = dot, label = label }
 end
 
@@ -2040,7 +2064,7 @@ function Hub:RefreshKeybindOverlay()
 	for targetName, visuals in pairs(self.overlayRows) do
 		local enabled = self.values[targetName] == true
 		visuals.dot.BackgroundColor3 = enabled and Palette.White or Palette.TextDark
-		visuals.label.TextColor3 = enabled and Palette.Text or Palette.TextDark
+		visuals.label.TextColor3 = enabled and Palette.White or Palette.TextDark
 	end
 end
 

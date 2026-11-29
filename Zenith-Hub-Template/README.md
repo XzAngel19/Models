@@ -16,11 +16,14 @@ Both PNGs are base64-bundled into `ZenithHubTemplate.lua`. Compatible executors 
 The fixed design canvas uses the mockup's native `1097×960` coordinate system and scales uniformly to the viewport:
 
 - Main window: `661×831` at `(401, 65)`.
-- Search: upper-right at `(455, 3)` relative to the window.
-- Keybinds overlay: `273×363` at `(31, 326)`.
-- Upper clean emblem and lower extracted wordmark occupy the matching left-side sticker positions.
-- The main content uses two independently scrolling columns and subtle emblem/wordmark watermarks.
+- Search: `150×33` at `(455, 1)` relative to the window.
+- Tab strip: `631×38` at `(15, 39)` relative to the window.
+- Main section bounds: `310` pixels on the left and `309` pixels on the right with the measured seven-pixel center gap.
+- Keybinds overlay: `274×363` at `(31, 326)`, with a translucent dark fill and 28-pixel row cadence.
+- Upper emblem: `(88, 47)`, `290×260`; lower extracted sticker: `(72, 690)`, native `291×234`.
+- The main content uses two independently scrolling columns and visible, translucent emblem/title watermarks.
 - Navigation is exactly `Main`, `Visuals`, and `Config`.
+- The reference canvas remains at true 1:1 size on large displays and only scales down automatically when the viewport is smaller than `1097×960`.
 
 ## Functional behavior
 
@@ -28,10 +31,11 @@ The fixed design canvas uses the mockup's native `1097×960` coordinate system a
 - Minimize with `—`; unload with `×` or **Unload GUI**.
 - `RightShift` shows/hides the main menu by default while leaving enabled keybind hints visible.
 - Click any displayed key label, then press a replacement key. `Escape` clears it.
-- Toggle controls respond to assigned keys.
-- Sliders support mouse and touch dragging; cycle selectors rotate through their options.
+- Toggle controls respond to assigned keys; disabled controls keep their bright-white labels exactly like the mockup, including the complete `Template3 (%)` text.
+- Sliders use the measured 18-pixel tracks and support mouse/touch dragging; cycle selectors use the measured compact field cadence.
 - Search filters controls and section visibility on all tabs.
-- **Show Keybinds Overlay** actually controls the separate overlay.
+- The overlay displays `Template1` through `Template11` in the exact reference order while remaining connected to real toggle bindings.
+- **Show Keybinds Overlay** actually controls the separate translucent overlay.
 - Decorative stickers, control key labels, notifications, UI scale, and menu key are configurable.
 - Save, load, reset, and debounced auto-save use executor file APIs when available.
 - Re-execution removes the previous copy and all global input connections are cleaned on unload.
