@@ -1,15 +1,25 @@
 -- [[ Zenith Hub | Tower of Hell ]]
 -- Uses the game's own jump / mutator / killbrick systems, no custom physics.
 
-if not shared then
-	return warn("No shared, no script.")
-end
+print("[ZenithHub] loaded, starting")
 
-loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
+-- Everything runs inside one protected call so a failure is visible in the console.
+local function boot()
+	local ok, err = pcall(function()
+		-- Optional executor globals, always guarded.
+		pcall(function()
+			local loader = rawget(getfenv(0), "loadstring") or loadstring
+			loader("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
+		end)
 
-getfenv().PP_SCRAMBLE_NUM = function(...) return ... end
-getfenv().PP_SCRAMBLE_STR = function(...) return ... end
-getfenv().PP_SCRAMBLE_RE_NUM = function(...) return ... end
+		local env = getfenv(0)
+		env.PP_SCRAMBLE_NUM = env.PP_SCRAMBLE_NUM or function(...) return ... end
+		env.PP_SCRAMBLE_STR = env.PP_SCRAMBLE_STR or function(...) return ... end
+		env.PP_SCRAMBLE_RE_NUM = env.PP_SCRAMBLE_RE_NUM or function(...) return ... end
+
+		if type(shared) ~= "table" then
+			warn("[ZenithHub] this executor has no shared table")
+		end
 
 local ZenithHub = {
 	connections = {},
@@ -56,7 +66,6 @@ local TAB_NAMES = { "Main", "Mutators", "Stats", "Config" }
 
 -- Services.
 local userInputService = game:GetService("UserInputService")
-local coreGui = game:GetService("CoreGui")
 local httpService = game:GetService("HttpService")
 local tweenService = game:GetService("TweenService")
 local replicatedStorage = game:GetService("ReplicatedStorage")
@@ -297,7 +306,7 @@ local function startJumper(count)
 		end
 
 		if math.min(jumper.available, jumper.count) > jumper.used then
-			jumper.used += 1
+			jumper.used = jumper.used + 1
 			pcall(function()
 				current:ChangeState(Enum.HumanoidStateType.Jumping)
 			end)
@@ -1962,7 +1971,7 @@ local function manualDoubleJump()
 	end
 
 	if math.min(jumper.available, jumper.count) > jumper.used then
-		jumper.used += 1
+		jumper.used = jumper.used + 1
 		pcall(function()
 			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 		end)
@@ -2213,17 +2222,15 @@ local function applyCharacterStats()
 	end
 
 	if stateLabel then
-		stateLabel.Text = "State: " .. tostring(humanoid:GetState()) .. "  |  Mutators: " .. tostring(#(function()
-			local active = {}
+		local active = {}
 
-			for _, name in ipairs({ "negative", "fog", "bunny", "speed", "gravity" }) do
-				if mutatorEnabled(name) then
-					table.insert(active, name)
-				end
+		for _, name in ipairs({ "negative", "fog", "bunny", "speed", "gravity" }) do
+			if mutatorEnabled(name) then
+				active[#active + 1] = name
 			end
+		end
 
-			return active
-		end)())
+		stateLabel.Text = "State: " .. tostring(humanoid:GetState()) .. "  |  Active: " .. (#active > 0 and table.concat(active, ", ") or "none")
 	end
 end
 
@@ -2274,6 +2281,29 @@ function ZenithHub.setPanelEntry(keyName, active)
 	end
 end
 
+---Pick the safest container for the ScreenGui on any executor.
+function ZenithHub.guiParent()
+	local function firstOf(...)
+		for index = 1, select("#", ...) do
+			local ok, result = pcall(select(index, ...))
+
+			if ok and typeof(result) == "Instance" then
+				return result
+			end
+		end
+	end
+
+	local parent = firstOf(
+		function() return gethui and gethui() end,
+		function() return game:GetService("CoreGui") end,
+		function() return localPlayer and localPlayer:FindFirstChildOfClass("PlayerGui") end,
+		function() return game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui") end,
+		function() return game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui") end
+	)
+
+	return parent or workspace
+end
+
 function ZenithHub.detach()
 	for _, connection in ipairs(ZenithHub.connections) do
 		pcall(function()
@@ -2287,18 +2317,24 @@ function ZenithHub.detach()
 		ZenithHub.gui:Destroy()
 	end
 
-	if shared.ZenithHub == ZenithHub then
+	if type(shared) == "table" and shared.ZenithHub == ZenithHub then
 		shared.ZenithHub = nil
 	end
 end
 
 ---Build the interface, hook the input and start the sync loop.
 function ZenithHub.init()
-	if shared.ZenithHub then
-		shared.ZenithHub.detach()
+	local store = type(shared) == "table" and shared or nil
+
+	if store and store.ZenithHub then
+		pcall(function()
+			store.ZenithHub.detach()
+		end)
 	end
 
-	shared.ZenithHub = ZenithHub
+	if store then
+		store.ZenithHub = ZenithHub
+	end
 
 	local gui = create("ScreenGui", {
 		Name = "ZenithHub",
@@ -2306,9 +2342,10 @@ function ZenithHub.init()
 		IgnoreGuiInset = true,
 		DisplayOrder = 999,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	}, (gethui and gethui()) or coreGui)
+	}, ZenithHub.guiParent())
 
 	ZenithHub.gui = gui
+	print("[ZenithHub] gui created under " .. tostring(gui.Parent))
 
 	local window, titleBar = createWindow(gui)
 	local panel = createPanel(gui)
@@ -2484,7 +2521,7 @@ function ZenithHub.init()
 	local accumulator = 0
 
 	ZenithHub.connect(runService.Heartbeat, function(delta)
-		accumulator += delta
+		accumulator = accumulator + delta
 
 		if accumulator < 0.1 then
 			return
@@ -2504,10 +2541,32 @@ function ZenithHub.init()
 end
 
 local function onInitializeError(message)
-	warn("Failed to initialize.")
-	warn(message)
+	warn("[ZenithHub] failed to initialize: " .. tostring(message))
 	warn(debug.traceback())
-	ZenithHub.detach()
+	pcall(function()
+		ZenithHub.detach()
+	end)
 end
 
-xpcall(ZenithHub.init, onInitializeError)
+		print("[ZenithHub] UI building")
+
+		local initialized, initError = xpcall(ZenithHub.init, onInitializeError)
+
+		if initialized then
+			print("[ZenithHub] ready - RightShift toggles the menu")
+		else
+			warn("[ZenithHub] init error: " .. tostring(initError))
+		end
+	end)
+
+	if not ok then
+		warn("[ZenithHub] crashed: " .. tostring(err))
+		warn(debug.traceback())
+	end
+end
+
+local booted, bootError = pcall(boot)
+
+if not booted then
+	warn("[ZenithHub] syntax/runtime failure: " .. tostring(bootError))
+end
