@@ -1,144 +1,230 @@
--- Run as a Script in ServerScriptService during a Studio play test.
-local SAMPLE_INTERVAL = 0.1
-local RESPAWN_CLEARANCE = Vector3.new(0, 6, 0)
+--[[
+    CheckPoint — Client-Sided Safety Net (LocalScript)
+    ===================================================
+    Places an invisible net below your last safe foothold. If you fall past it,
+    you're teleported back to the saved checkpoint foothold instead of dying.
+
+    INSTALL: Put this as a LocalScript in StarterPlayerScripts (or StarterGui).
+    Works for the local player only — other players are unaffected.
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local CollectionService = game:GetService("CollectionService")
+
+local localPlayer = Players.LocalPlayer
+
+-- ============================ CONFIG ============================
+local NET_SIZE = Vector3.new(96, 2, 96)
+local NET_DROP = 14
+local ARM_DROP = 5
+local SAVE_INTERVAL = 0.1
 local KILL_TAG = "KillBrick"
 
--- Services.
-local playersService = game:GetService("Players")
-local runService = game:GetService("RunService")
-local workspaceService = game:GetService("Workspace")
-local collectionService = game:GetService("CollectionService")
+-- ============================ STATE ============================
+local net = Instance.new("Part")
+net.Name = "CheckPointReturnNet"
+net.Size = NET_SIZE
+net.Anchored = true
+net.Transparency = 1
+net.CanCollide = false
+net.CanQuery = false
+net.CanTouch = true
+net.CastShadow = false
+net.Parent = Workspace
 
--- Runtime progress is valid only while the original stage remains in the current tower.
-local progress = {}
+local savedCharacter
+local savedFloor
+local savedOffset
+local savedHeight
+local activeSections
+local needsRespawnRestore = false
+local checkpointStart
+local checkpointNumber
+local nextSample = 0
 
----Return the active tower's section container.
-local function getSections()
-	local tower = workspaceService:FindFirstChild("tower")
-	return tower and tower:FindFirstChild("sections")
+local raycastParams = RaycastParams.new()
+raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+raycastParams.RespectCanCollide = true
+
+-- ============================ HELPERS ============================
+local function disarm()
+    net.CanCollide = false
 end
 
----Resolve a stage entrance from the geometry beneath the character.
-local function getStageStart(floor, sections)
-	if not floor:IsDescendantOf(sections) or collectionService:HasTag(floor, KILL_TAG) then
-		return
-	end
-
-	local stage = floor
-	while stage.Parent ~= sections do
-		stage = stage.Parent
-	end
-	if stage.Name == "lobby" then
-		return
-	end
-
-	local start = stage:FindFirstChild("start")
-	return start and start:IsA("BasePart") and start or nil
+-- Teleport the local character back to the saved foothold.
+local function restoreToFloor(character, rootPart)
+    if not savedFloor or not savedFloor:IsDescendantOf(activeSections) then
+        return false
+    end
+    if CollectionService:HasTag(savedFloor, KILL_TAG) then
+        return false
+    end
+    local targetRoot = savedFloor.CFrame * savedOffset
+    character:PivotTo(targetRoot * rootPart.CFrame:ToObjectSpace(character:GetPivot()))
+    rootPart.AssemblyLinearVelocity = Vector3.zero
+    rootPart.AssemblyAngularVelocity = Vector3.zero
+    return true
 end
 
----Restore only a respawn that follows the last character's death.
-local function onCharacterAdded(player, state, character)
-	local returnAfterDeath = state.returnAfterDeath
-	state.returnAfterDeath = false
-	state.character = character
-	state.humanoid = nil
-	state.rayParams.FilterDescendantsInstances = {character}
-	if state.deathConnection then
-		state.deathConnection:Disconnect()
-		state.deathConnection = nil
-	end
-
-	local humanoid = character:WaitForChild("Humanoid", 10)
-	local root = character:WaitForChild("HumanoidRootPart", 10)
-	if player.Character ~= character or state.character ~= character
-		or not humanoid or not root or humanoid.Health <= 0 then
-		return
-	end
-
-	state.humanoid = humanoid
-	state.deathConnection = humanoid.Died:Connect(function()
-		state.returnAfterDeath = state.character == character
-	end)
-
-	local sections = getSections()
-	local start = state.start
-	if returnAfterDeath and sections and start and start:IsDescendantOf(sections) then
-		local targetRoot = start.CFrame + RESPAWN_CLEARANCE
-		character:PivotTo(targetRoot * root.CFrame:ToObjectSpace(character:GetPivot()))
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.AssemblyAngularVelocity = Vector3.zero
-	end
+-- Try to respawn at the latest unlocked stage start, else saved foothold.
+local function respawnRestore(character, rootPart)
+    local targetRoot
+    if checkpointStart and checkpointStart:IsDescendantOf(activeSections) then
+        targetRoot = CFrame.new(checkpointStart.Position + Vector3.new(0, 6, 0))
+    elseif savedFloor and savedFloor:IsDescendantOf(activeSections)
+        and not CollectionService:HasTag(savedFloor, KILL_TAG) then
+        targetRoot = savedFloor.CFrame * savedOffset
+    end
+    if targetRoot then
+        character:PivotTo(targetRoot * rootPart.CFrame:ToObjectSpace(character:GetPivot()))
+        rootPart.AssemblyLinearVelocity = Vector3.zero
+        rootPart.AssemblyAngularVelocity = Vector3.zero
+        return true
+    end
+    return false
 end
 
----Keep each player's stage independent across character lifetimes.
-local function trackPlayer(player)
-	if progress[player] then
-		return
-	end
-	local rayParams = RaycastParams.new()
-	rayParams.FilterType = Enum.RaycastFilterType.Exclude
-	rayParams.RespectCanCollide = true
-	local state = {rayParams = rayParams}
-	progress[player] = state
+-- ============================ NET TOUCH (land on net -> restore) ============================
+net.Touched:Connect(function(hit)
+    local character = localPlayer.Character
+    if not net.CanCollide or not character or character ~= savedCharacter then
+        return
+    end
+    if not hit:IsDescendantOf(character) then
+        return
+    end
 
-	state.characterConnection = player.CharacterAdded:Connect(function(character)
-		onCharacterAdded(player, state, character)
-	end)
-	if player.Character then
-		task.spawn(onCharacterAdded, player, state, player.Character)
-	end
-end
+    local tower = Workspace:FindFirstChild("tower")
+    local sections = tower and tower:FindFirstChild("sections")
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local rootPart = humanoid and humanoid.RootPart
+    if not rootPart or humanoid.Health <= 0 or not sections then
+        disarm()
+        return
+    end
+    if not savedFloor or not savedFloor:IsDescendantOf(sections)
+        or CollectionService:HasTag(savedFloor, KILL_TAG) then
+        disarm()
+        return
+    end
 
----Update progress from safe stage geometry without moving living characters.
-local function sampleStages()
-	local sections = getSections()
-	for player, state in pairs(progress) do
-		if state.start and (not sections or not state.start:IsDescendantOf(sections)) then
-			state.start = nil
-		end
+    disarm()
+    restoreToFloor(character, rootPart)
+end)
 
-		local humanoid = state.humanoid
-		local root = humanoid and humanoid.RootPart
-		if not sections or player.Character ~= state.character or not root
-			or humanoid.Health <= 0 or humanoid.FloorMaterial == Enum.Material.Air then
-			continue
-		end
+-- ============================ HEARTBEAT (save floor + arm net on fall) ============================
+RunService.Heartbeat:Connect(function()
+    local character = localPlayer.Character
+    if character ~= savedCharacter then
+        needsRespawnRestore = needsRespawnRestore or savedCharacter ~= nil
+        savedCharacter = character
+        nextSample = 0
+        disarm()
+    end
 
-		local legRoom = humanoid.RigType == Enum.HumanoidRigType.R6 and 2 or 0
-		local floorDistance = root.Size.Y / 2 + humanoid.HipHeight + legRoom + 0.65
-		local hit = workspaceService:Raycast(root.Position, Vector3.new(0, -floorDistance, 0), state.rayParams)
-		if hit then
-			state.start = getStageStart(hit.Instance, sections) or state.start
-		end
-	end
-end
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local rootPart = humanoid and humanoid.RootPart
+    local tower = Workspace:FindFirstChild("tower")
+    local sections = tower and tower:FindFirstChild("sections")
 
----Run checkpoint tracking only in a server-side Studio play test.
-local function initializeScript()
-	assert(runService:IsStudio() and runService:IsServer(), "Use a Script in ServerScriptService during a Studio play test.")
-	playersService.PlayerAdded:Connect(trackPlayer)
-	playersService.PlayerRemoving:Connect(function(player)
-		local state = progress[player]
-		if state then
-			state.characterConnection:Disconnect()
-			if state.deathConnection then
-				state.deathConnection:Disconnect()
-			end
-			progress[player] = nil
-		end
-	end)
-	for _, player in ipairs(playersService:GetPlayers()) do
-		trackPlayer(player)
-	end
+    if sections ~= activeSections then
+        activeSections = sections
+        savedFloor = nil
+        checkpointStart = nil
+        checkpointNumber = nil
+        needsRespawnRestore = false
+        disarm()
+    end
 
-	local elapsed = 0
-	runService.Heartbeat:Connect(function(deltaTime)
-		elapsed += deltaTime
-		if elapsed >= SAMPLE_INTERVAL then
-			elapsed %= SAMPLE_INTERVAL
-			sampleStages()
-		end
-	end)
-end
+    if not rootPart or humanoid.Health <= 0 or not sections then
+        disarm()
+        return
+    end
 
-initializeScript()
+    if checkpointStart and not checkpointStart:IsDescendantOf(sections) then
+        checkpointStart = nil
+        checkpointNumber = nil
+    end
+
+    -- Respawn at latest unlocked stage start, or saved foothold.
+    if needsRespawnRestore then
+        needsRespawnRestore = false
+        if respawnRestore(character, rootPart) then
+            return
+        end
+    end
+
+    -- Invalidate saved floor if it left the sections or became a kill brick.
+    if savedFloor
+        and (not savedFloor:IsDescendantOf(sections) or CollectionService:HasTag(savedFloor, KILL_TAG)) then
+        savedFloor = nil
+        disarm()
+    end
+
+    -- If already on the net, stay armed or disarm if drifted off.
+    if net.CanCollide then
+        local delta = rootPart.Position - net.Position
+        if math.abs(delta.X) > NET_SIZE.X / 2
+            or math.abs(delta.Z) > NET_SIZE.Z / 2
+            or delta.Y < -NET_SIZE.Y then
+            disarm()
+        else
+            return
+        end
+    end
+
+    -- Sample the floor beneath the character periodically.
+    local now = os.clock()
+    if humanoid.FloorMaterial ~= Enum.Material.Air and now >= nextSample then
+        nextSample = now + SAVE_INTERVAL
+        raycastParams.FilterDescendantsInstances = {character, net}
+        local rayLength = math.max(6, humanoid.HipHeight + rootPart.Size.Y / 2 + 2)
+        local result = Workspace:Raycast(rootPart.Position, Vector3.new(0, -rayLength, 0), raycastParams)
+        local floor = result and result.Instance
+        if floor and floor:IsA("BasePart") and floor:IsDescendantOf(sections)
+            and not CollectionService:HasTag(floor, KILL_TAG)
+            and (not savedFloor or rootPart.Position.Y >= savedHeight - 0.5) then
+
+            savedFloor = floor
+            savedOffset = floor.CFrame:ToObjectSpace(rootPart.CFrame)
+            savedHeight = rootPart.Position.Y
+
+            -- Tower checkpoint markers: even-numbered stages above stage 2.
+            local section = floor
+            while section.Parent ~= sections do
+                section = section.Parent
+            end
+            local stageIndex = section:FindFirstChild("i")
+            local stageStart = section:FindFirstChild("start")
+            if stageIndex
+                and (stageIndex:IsA("IntValue") or stageIndex:IsA("NumberValue"))
+                and stageIndex.Value > 2 and stageIndex.Value % 2 == 0
+                and stageStart and stageStart:IsA("BasePart")
+                and section.Name ~= "finish"
+                and (not checkpointNumber or stageIndex.Value >= checkpointNumber) then
+
+                checkpointNumber = stageIndex.Value
+                checkpointStart = stageStart
+            end
+        end
+    end
+
+    -- Arm the net when falling below the saved foothold.
+    if savedFloor
+        and humanoid:GetState() == Enum.HumanoidStateType.Freefall
+        and rootPart.AssemblyLinearVelocity.Y < 0 then
+
+        local position = (savedFloor.CFrame * savedOffset).Position
+        local netTop = math.max(position.Y - NET_DROP, Workspace.FallenPartsDestroyHeight + 5)
+        if rootPart.Position.Y <= position.Y - ARM_DROP
+            and rootPart.Position.Y > netTop then
+
+            net.CFrame = CFrame.new(position.X, netTop - NET_SIZE.Y / 2, position.Z)
+            net.CanCollide = true
+        end
+    end
+end)
+
+print("[CheckPoint] Loaded. Client-sided safety net armed for " .. localPlayer.Name)

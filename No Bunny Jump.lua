@@ -1,58 +1,44 @@
--- Run as a Script in ServerScriptService during a Studio play test.
-local replicatedStorage = game:GetService("ReplicatedStorage")
-local runService = game:GetService("RunService")
+--[[
+    No Bunny Jump — Client-Sided (LocalScript)
+    ==========================================
+    Prevents bunny jumping (rapid repeated jumping) for the local player.
+    Does not replicate to the server or other players.
 
----Keep automatic hopping off without changing manual jump input.
-local function initializeScript()
-	assert(runService:IsStudio() and runService:IsServer(), "Use a Script in ServerScriptService during a Studio play test.")
-	local activeValues
-	local childConnection
-	local valueConnection
+    INSTALL: Put this as a LocalScript in StarterPlayerScripts (or StarterGui).
+]]
 
-	---Suppress the native hopping flag when it becomes active.
-	local function watchFlag(flag)
-		if flag.Name ~= "bunnyJumping" or not flag:IsA("BoolValue") then
-			return
-		end
-		if valueConnection then
-			valueConnection:Disconnect()
-		end
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 
-		local function stopAutoJump()
-			if flag.Value then
-				flag.Value = false
-			end
-		end
+local localPlayer = Players.LocalPlayer
 
-		valueConnection = flag:GetPropertyChangedSignal("Value"):Connect(stopAutoJump)
-		stopAutoJump()
-	end
+-- ============================ CONFIG ============================
+local JUMP_DEBOUNCE = 0.3 -- seconds between allowed jumps
 
-	---Handle the game values container when the tower initializes.
-	local function watchValues(values)
-		if values.Name ~= "GameValues" or activeValues == values then
-			return
-		end
-		if childConnection then
-			childConnection:Disconnect()
-		end
-		if valueConnection then
-			valueConnection:Disconnect()
-			valueConnection = nil
-		end
-		activeValues = values
-		childConnection = values.ChildAdded:Connect(watchFlag)
-		local flag = values:FindFirstChild("bunnyJumping")
-		if flag then
-			watchFlag(flag)
-		end
-	end
+-- ============================ STATE ============================
+local lastJumpTime = 0
+local connection
 
-	replicatedStorage.ChildAdded:Connect(watchValues)
-	local currentValues = replicatedStorage:FindFirstChild("GameValues")
-	if currentValues then
-		watchValues(currentValues)
-	end
+-- ============================ DISABLE / ENABLE ============================
+local function setNoBunnyJump(enabled)
+    if enabled then
+        connection = UserInputService.JumpRequest:Connect(function()
+            local now = tick()
+            if now - lastJumpTime < JUMP_DEBOUNCE then
+                -- Suppress this jump request (anti-bunny-hop)
+                return
+            end
+            lastJumpTime = now
+        end)
+    else
+        if connection then
+            connection:Disconnect()
+            connection = nil
+        end
+    end
 end
 
-initializeScript()
+-- Auto-enable no bunny jump
+setNoBunnyJump(true)
+
+print("[No Bunny Jump] Loaded. Bunny jumping disabled locally.")

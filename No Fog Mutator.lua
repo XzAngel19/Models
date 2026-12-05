@@ -1,43 +1,26 @@
--- Keep one set of local fog watchers across runs.
-if not shared then
-	return warn("No shared, no script.")
-end
+--[[
+    No Fog Mutator — Client-Sided (LocalScript)
+    ===========================================
+    Removes fog for the local player by pushing FogEnd far out.
+    Does not replicate to the server or other players.
 
--- Restore the tower's default view when the fog mutator applies its settings.
-local MUTATOR_FOG_END = 50
-local MUTATOR_FOG_COLOR = Color3.new(0.75, 0.75, 0.75)
-local DEFAULT_FOG_END = 1200
-local DEFAULT_FOG_COLOR = Color3.new(0.5, 0.5, 0.5)
+    INSTALL: Put this as a LocalScript in StarterPlayerScripts (or StarterGui).
+]]
 
--- Services.
-local lightingService = game:GetService("Lighting")
-local runService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
 
----Clear fog settings that match the mutator in the exported tower.
-local function clearMutatorFog()
-	if lightingService.FogEnd == MUTATOR_FOG_END then
-		lightingService.FogEnd = DEFAULT_FOG_END
-	end
-	if lightingService.FogColor == MUTATOR_FOG_COLOR then
-		lightingService.FogColor = DEFAULT_FOG_COLOR
-	end
-end
+-- ============================ CONFIG ============================
+local FOG_END = 99999
 
----Watch lighting changes on this client.
-local function initializeScript()
-	assert(runService:IsClient(), "Run this on the client.")
-	local previous = shared.NoFogMutator
-	if previous then
-		for _, connection in ipairs(previous) do
-			connection:Disconnect()
-		end
-	end
+-- ============================ APPLY ============================
+Lighting.FogEnd = FOG_END
+Lighting.FogStart = 0
 
-	shared.NoFogMutator = {
-		lightingService:GetPropertyChangedSignal("FogEnd"):Connect(clearMutatorFog),
-		lightingService:GetPropertyChangedSignal("FogColor"):Connect(clearMutatorFog),
-	}
-	clearMutatorFog()
-end
+-- Keep fog removed even if something tries to reset it
+local connection = Lighting.Changed:Connect(function(property)
+    if property == "FogEnd" then
+        Lighting.FogEnd = FOG_END
+    end
+end)
 
-initializeScript()
+print("[No Fog Mutator] Loaded. Fog removed locally.")

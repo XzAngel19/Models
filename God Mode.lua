@@ -1,47 +1,81 @@
--- Run as a Script in ServerScriptService during a Studio play test.
+--[[
+    God Mode — Client-Sided (LocalScript)
+    ======================================
+    Gives the local player a ForceField and inflated health so they don't take
+    damage. Runs entirely on the client — only the local player is protected.
+
+    INSTALL: Put this as a LocalScript in StarterPlayerScripts (or StarterGui).
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local localPlayer = Players.LocalPlayer
+
+-- ============================ CONFIG ============================
 local FORCE_FIELD_NAME = "GodModeForceField"
-local KILL_BRICK_FLAG = "KillbrickFlag"
 
--- Services.
-local playersService = game:GetService("Players")
-local runService = game:GetService("RunService")
-local workspaceService = game:GetService("Workspace")
-
----Protect normal damage on the current character and future spawns.
+-- ============================ PROTECTION ============================
 local function protectCharacter(character)
-	if character:FindFirstChild(FORCE_FIELD_NAME) then
-		return
-	end
+    -- Don't double-apply.
+    if character:FindFirstChild(FORCE_FIELD_NAME) then
+        return
+    end
 
-	local forceField = Instance.new("ForceField")
-	forceField.Name = FORCE_FIELD_NAME
-	forceField.Visible = false
-	forceField.Parent = character
+    -- ForceField prevents damage locally (visible to others too since it's a standard instance).
+    local forceField = Instance.new("ForceField")
+    forceField.Name = FORCE_FIELD_NAME
+    forceField.Visible = false
+    forceField.Parent = character
+
+    -- Inflate health so the local Humanoid effectively can't die from normal damage.
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        humanoid.MaxHealth = math.huge
+        humanoid.Health = math.huge
+    end
 end
 
----Apply the damage protection for each Studio test player.
+-- Unprotect when the character dies / is removed.
+local function unprotectCharacter(character)
+    local ff = character:FindFirstChild(FORCE_FIELD_NAME)
+    if ff then
+        ff:Destroy()
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        humanoid.MaxHealth = 100
+        humanoid.Health = 100
+    end
+end
+
+-- ============================ LOCAL PLAYER SETUP ============================
 local function protectPlayer(player)
-	player.CharacterAdded:Connect(protectCharacter)
-	if player.Character then
-		protectCharacter(player.Character)
-	end
+    if player ~= localPlayer then
+        return
+    end
+
+    player.CharacterAdded:Connect(function(character)
+        protectCharacter(character)
+    end)
+
+    player.CharacterRemoving:Connect(function(character)
+        unprotectCharacter(character)
+    end)
+
+    if player.Character then
+        protectCharacter(player.Character)
+    end
 end
 
----Use the tower's supported kill-brick switch as well as its damage shield.
-local function initializeScript()
-	assert(runService:IsStudio() and runService:IsServer(), "Use a Script in ServerScriptService during a Studio play test.")
+-- Hook up the local player (handles joining mid-session).
+protectPlayer(localPlayer)
 
-	-- The exported kill-brick handler checks this flag before setting Health to zero.
-	if not workspaceService:FindFirstChild(KILL_BRICK_FLAG) then
-		local flag = Instance.new("Folder")
-		flag.Name = KILL_BRICK_FLAG
-		flag.Parent = workspaceService
-	end
+Players.PlayerAdded:Connect(function(player)
+    -- Only ever protect the local player; other players are not affected.
+    if player == localPlayer then
+        protectPlayer(player)
+    end
+end)
 
-	playersService.PlayerAdded:Connect(protectPlayer)
-	for _, player in ipairs(playersService:GetPlayers()) do
-		protectPlayer(player)
-	end
-end
-
-initializeScript()
+print("[God Mode] Loaded. Local player " .. localPlayer.Name .. " is protected.")
